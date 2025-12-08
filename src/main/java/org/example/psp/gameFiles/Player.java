@@ -18,10 +18,6 @@ public class Player {
         this.inventory = new ArrayList<>();
     }
 
-    public String getName() {
-        return name;
-    }
-
     public void addItem(Item item) {
         inventory.add(item);
 
@@ -86,11 +82,5 @@ public class Player {
     public int getX() { return x; }
     public int getY() { return y; }
     public int getStrength() { return strength; }
-    public void setStrength(int strength) { this.strength = strength; }
     public int getShield() { return shield; }
-    public void setShield(int shield) { this.shield = shield; }
-
-    public void increaseShield(int amount) {
-        shield += amount;
-    }
 }

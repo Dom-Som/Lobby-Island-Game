@@ -3,29 +3,32 @@ package org.example.psp.ui;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.GridPane;
-import org.example.psp.gameFiles.*;
+import org.example.psp.gameFiles.GameMap;
+import org.example.psp.gameFiles.Player;
+import org.example.psp.tileFiles.*;
 
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 
 public class MapRenderer {
 
     private final GridPane gridPane;
     private final int tileSize;
-    private final Map<TileType, String> tileImagePaths;
+    private final Map<Class<? extends Tile>, String> tileImagePaths;
 
     public MapRenderer(GridPane gridPane, int tileSize) {
         this.gridPane = gridPane;
         this.tileSize = tileSize;
 
-        tileImagePaths = new EnumMap<>(TileType.class);
-        tileImagePaths.put(TileType.EMPTY, "/images/grass.png");
-        tileImagePaths.put(TileType.WALL, "/images/wall.png");
-        tileImagePaths.put(TileType.TREASURE, "/images/treasure.png");
-        tileImagePaths.put(TileType.TRAP, "/images/trap.png");
-        tileImagePaths.put(TileType.ENEMY, "/images/enemy.png");
-        tileImagePaths.put(TileType.LOOT, "/images/loot.png");
-        tileImagePaths.put(TileType.START, "/images/start.png");
+        tileImagePaths = new HashMap<>();
+        tileImagePaths.put(EmptyTile.class, "/images/grass.png");
+        tileImagePaths.put(WallTile.class, "/images/wall.png");
+        tileImagePaths.put(TreasureTile.class, "/images/treasure.png");
+        tileImagePaths.put(TrapTile.class, "/images/trap.png");
+        tileImagePaths.put(LootTile.class, "/images/loot.png");
+        tileImagePaths.put(StartTile.class, "/images/start.png");
+        tileImagePaths.put(EnemyTile.class, "/images/enemy.png");
+
     }
 
     public void render(GameMap map, Player player) {
@@ -39,9 +42,10 @@ public class MapRenderer {
                 if (x == player.getX() && y == player.getY()) {
                     img = new ImageView(new Image(getClass().getResourceAsStream("/images/player.png")));
                 } else if (!tile.isVisible()) {
-                    img = new ImageView(new Image(getClass().getResourceAsStream(tileImagePaths.get(TileType.EMPTY))));
+                    img = new ImageView(new Image(getClass().getResourceAsStream("/images/grass.png")));
                 } else {
-                    String path = tileImagePaths.get(tile.getTileType());
+                    String path = tileImagePaths.get(tile.getClass());
+                    if (path == null) path = "/images/grass.png"; // fallback
                     img = new ImageView(new Image(getClass().getResourceAsStream(path)));
                 }
 

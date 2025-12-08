@@ -1,5 +1,7 @@
 package org.example.psp.gameFiles;
 
+import org.example.psp.tileFiles.*;
+
 import java.util.Random;
 
 public class GameMap {
@@ -18,22 +20,24 @@ public class GameMap {
     private void generate() {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                grid[y][x] = new Tile(TileType.EMPTY);
+                grid[y][x] = new EmptyTile();
             }
         }
-        grid[0][0] = new Tile(TileType.START);
+
+        grid[0][0] = new StartTile();
         grid[0][0].setVisible(true);
         grid[0][0].discover();
 
-        placeRandomTiles(TileType.TRAP, (width * height) / 10);
-        placeRandomTiles(TileType.ENEMY, (width * height) / 12);
-        placeRandomTiles(TileType.LOOT,  (width * height) / 14);
-        placeRandomTiles(TileType.WALL,  (width * height) / 8);
+        placeRandomTiles("Trap", (width * height) / 10);
+        placeRandomTiles("Loot", (width * height) / 14);
+        placeRandomTiles("Wall", (width * height) / 8);
+        placeRandomTiles("Enemy", (width * height) / 12); // enemy spawn
 
-        grid[height - 1][width - 1] = new Tile(TileType.TREASURE);
+        grid[height - 1][width - 1] = new TreasureTile(this);
+
     }
 
-    private void placeRandomTiles(TileType type, int count) {
+    private void placeRandomTiles(String type, int count) {
         for (int i = 0; i < count; i++) {
             int x = random.nextInt(width);
             int y = random.nextInt(height);
@@ -41,29 +45,29 @@ public class GameMap {
             if ((x == 0 && y == 0) || (x == width - 1 && y == height - 1))
                 continue;
 
-            Tile tile = grid[y][x];
-
-            if (tile.getTileType() == TileType.EMPTY) {
-                tile.setType(type);
-
-                if (type == TileType.LOOT) {
-                    int rand = random.nextInt(3);
-                    switch (rand) {
-                        case 0 -> tile.setItem(new Item("Sword"));
-                        case 1 -> tile.setItem(new Item("Shield"));
-                        case 2 -> tile.setItem(new Item("Health Potion"));
-                    }
-                }
+            if (grid[y][x] instanceof EmptyTile) {
+                grid[y][x] = createTile(type);
             }
         }
     }
 
-
-    public void removeTileIfSteppedOn(int x, int y) {
-        TileType type = grid[y][x].getTileType();
-        if (type == TileType.TRAP || type == TileType.ENEMY || type == TileType.LOOT || type == TileType.TREASURE) {
-            grid[y][x].setType(TileType.EMPTY);
-        }
+    private Tile createTile(String type) {
+        return switch (type) {
+            case "Trap" -> new TrapTile();
+            case "Wall" -> new WallTile();
+            case "Loot" -> {
+                int rand = random.nextInt(3);
+                Item item;
+                switch (rand) {
+                    case 0 -> item = new Item("Sword");
+                    case 1 -> item = new Item("Shield");
+                    default -> item = new Item("Health Potion");
+                }
+                yield new LootTile(item);
+            }
+            case "Enemy" -> new EnemyTile();
+            default -> new EmptyTile();
+        };
     }
 
     public Tile getTile(int x, int y) {
@@ -79,23 +83,15 @@ public class GameMap {
     }
 
     public void spawnTraps() {
-        placeRandomTiles(TileType.TRAP, (width * height) / 10);
-        placeRandomTiles(TileType.ENEMY, (width * height) / 12);
+        placeRandomTiles("Trap", (width * height) / 10);
+        placeRandomTiles("Loot", (width * height) / 14);
+        placeRandomTiles("Enemy", (width * height) / 12);
     }
 
-    public boolean isLoot(int x, int y) {
-        return grid[y][x].getTileType() == TileType.LOOT;
-    }
-
-    public boolean isTrap(int x, int y) {
-        return grid[y][x].getTileType() == TileType.TRAP;
-    }
-
-    public boolean isTreasure(int x, int y) {
-        return grid[y][x].getTileType() == TileType.TREASURE;
-    }
-
-    public boolean isEnemy(int x, int y) {
-        return grid[y][x].getTileType() == TileType.ENEMY;
+    public void removeTileIfSteppedOn(int x, int y) {
+        Tile tile = grid[y][x];
+        if (tile instanceof TrapTile || tile instanceof LootTile || tile instanceof EnemyTile || tile instanceof TreasureTile) {
+            grid[y][x] = new EmptyTile();
+        }
     }
 }

@@ -1,16 +1,18 @@
 package org.example.psp.gameFiles;
 
+import org.example.psp.tileFiles.*;
 
 public class GameController {
 
     private GameMap map;
     private Player player;
-    private boolean foundTreasure = false;
     private boolean fogEnabled = true;
     private final int width;
     private final int height;
     private GameState gameState = GameState.RUNNING;
-    private Enemy enemy;
+    private static final int START_X = 0;
+    private static final int START_Y = 0;
+    private static final int VISIBLE_RADIUS = 1;
 
     public GameController(int width, int height) {
         this.width = width;
@@ -18,161 +20,133 @@ public class GameController {
         resetGame();
     }
 
-    public Player getPlayer() {
-        return player;
-    }
 
-    public GameMap getMap() {
-        return map;
-    }
-
-    public boolean isFogEnabled() {
-        return fogEnabled;
-    }
-
-    public void toggleFog() {
-        fogEnabled = !fogEnabled;
-    }
+    public Player getPlayer() { return player; }
+    public GameMap getMap() { return map; }
+    public void toggleFog() { fogEnabled = !fogEnabled; updateVisibility(); }
 
     public void resetGame() {
         player = new Player("Explorer");
         map = new GameMap(width, height);
-        foundTreasure = false;
+
         fogEnabled = true;
         gameState = GameState.RUNNING;
+
         updateVisibility();
     }
-
-    public int playerAttack(Enemy enemy) {
-        int damage = player.getStrength();
-        enemy.takeDamage(damage);
-        return damage;
+    public void restartGame() {
+        resetGame();
     }
-
-    public int enemyAttackPlayer(Enemy enemy) {
-        int damage = enemy.getStrength() - player.getShield();
-        if (damage < 0) damage = 0;
-        player.takeDamage(damage);
-        return damage;
-    }
-
-    public void playerDefend() {
-        player.increaseShield(1);
-    }
-
     public String movePlayer(int dx, int dy) {
-        if (gameState != GameState.RUNNING) {
+        if (gameState != GameState.RUNNING)
             return "The game is over!";
-        }
 
         int newX = player.getX() + dx;
         int newY = player.getY() + dy;
 
-        if (newX < 0 || newY < 0 || newX >= map.getWidth() || newY >= map.getHeight()) {
+        if (!isInsideMap(newX, newY))
             return "You can't go that way!";
-        }
 
         Tile target = map.getTile(newX, newY);
 
-        if (target.getTileType() == TileType.WALL) {
+        if (target instanceof WallTile)
             return "You can't move through walls!";
-        }
 
         player.moveTo(newX, newY);
 
-        if (map.isTrap(newX, newY)) {
-            player.takeDamage(1);
+        String message = target.onPlayerEnter(player);
+
+        if (!(target instanceof StartTile || target instanceof WallTile || target instanceof TreasureTile)) {
             map.removeTileIfSteppedOn(newX, newY);
-            if (!player.isAlive()) gameState = GameState.GAME_OVER;
-            return "You hit a trap! Health: " + player.getHealth();
         }
 
-        if (map.isEnemy(newX, newY)) {
-            player.takeDamage(2);
-            map.removeTileIfSteppedOn(newX, newY);
-            if (!player.isAlive()) {
-                gameState = GameState.GAME_OVER;
-                return "An enemy defeated you!";
+        updateVisibility();
+
+        checkVictory();
+        checkDeath();
+
+        return message;
+    }
+
+    private void checkDeath() {
+        if (!player.isAlive())
+            gameState = GameState.GAME_OVER;
+    }
+
+    private void checkVictory() {
+        if (player.getX() != START_X || player.getY() != START_Y)
+            return;
+
+        if (!isTreasureTaken())
+            return;
+
+        gameState = GameState.VICTORY;
+    }
+
+    private boolean isTreasureTaken() {
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                Tile t = map.getTile(x, y);
+                if (t instanceof TreasureTile treasure && treasure.isTaken())
+                    return true;
             }
-            return "An enemy attacked you! Health: " + player.getHealth();
         }
-
-        if (map.isLoot(newX, newY)) {
-            Tile lootTile = map.getTile(newX, newY);
-            Item item = lootTile.getItem();
-
-            if (item != null) {
-                player.addItem(item);
-            } else {
-                player.addItem(new Item("Coin"));
-            }
-
-            map.removeTileIfSteppedOn(newX, newY);
-            return "You collected " + (item != null ? item.getName() : "loot") + "!";
-        }
-
-        // Treasure logic
-        if (map.isTreasure(newX, newY) && !foundTreasure) {
-            foundTreasure = true;
-            map.removeTileIfSteppedOn(newX, newY);
-            map.spawnTraps();
-            return "You found the treasure! Now get back to the start!";
-        }
-
-        // Victory condition
-        if (foundTreasure && player.getX() == 0 && player.getY() == 0) {
-            gameState = GameState.VICTORY;
-            return "You returned with the treasure!";
-        }
-
-        return "Moved to (" + newX + ", " + newY + ")";
+        return false;
     }
 
     public boolean isGameOver() {
-        return !player.isAlive();
+        return gameState == GameState.GAME_OVER;
     }
 
     public boolean isVictory() {
-        return foundTreasure && player.getX() == 0 && player.getY() == 0;
+        return gameState == GameState.VICTORY;
+    }
+
+    private boolean isInsideMap(int x, int y) {
+        return x >= 0 && y >= 0 && x < map.getWidth() && y < map.getHeight();
     }
 
     public void updateVisibility() {
         if (!fogEnabled) {
-            for (int y = 0; y < map.getHeight(); y++) {
-                for (int x = 0; x < map.getWidth(); x++) {
-                    map.getTile(x, y).setVisible(true);
-                }
-            }
+            revealAll();
             return;
         }
 
-        for (int y = 0; y < map.getHeight(); y++) {
-            for (int x = 0; x < map.getWidth(); x++) {
-                Tile tile = map.getTile(x, y);
-                if (tile.getTileType() == TileType.START ||
-                        tile.getTileType() == TileType.TREASURE ||
-                        tile.getTileType() == TileType.WALL) {
-                    tile.setVisible(true);
-                } else {
-                    tile.setVisible(false);
-                }
-            }
-        }
+        hideAllExceptSpecial();
 
         int px = player.getX();
         int py = player.getY();
 
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -VISIBLE_RADIUS; dx <= VISIBLE_RADIUS; dx++) {
+            for (int dy = -VISIBLE_RADIUS; dy <= VISIBLE_RADIUS; dy++) {
                 int nx = px + dx;
                 int ny = py + dy;
-                if (nx >= 0 && ny >= 0 && nx < map.getWidth() && ny < map.getHeight()) {
-                    Tile tile = map.getTile(nx, ny);
-                    if (tile.getTileType() != TileType.START &&
-                            tile.getTileType() != TileType.TREASURE &&
-                            tile.getTileType() != TileType.WALL) {
-                        tile.setVisible(true);
-                    }
+
+                if (isInsideMap(nx, ny))
+                    map.getTile(nx, ny).setVisible(true);
+            }
+        }
+    }
+
+    private void revealAll() {
+        for (int y = 0; y < map.getHeight(); y++)
+            for (int x = 0; x < map.getWidth(); x++)
+                map.getTile(x, y).setVisible(true);
+    }
+
+    private void hideAllExceptSpecial() {
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                Tile tile = map.getTile(x, y);
+
+                if (tile instanceof StartTile ||
+                        tile instanceof TreasureTile ||
+                        tile instanceof WallTile) {
+
+                    tile.setVisible(true);
+
+                } else {
+                    tile.setVisible(false);
                 }
             }
         }
